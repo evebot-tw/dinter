@@ -2,6 +2,9 @@
 # dinter: Nimbus quick sync + Nethermind/Nimbus services (steps D, E, F)
 set -e
 
+# eth user needs a writable home for .NET (Nethermind) to unpack files
+sudo mkdir -p /home/eth && sudo chown eth:eth /home/eth
+
 # D. Nimbus quick sync from checkpoint (skipped if already done)
 if [ ! -d /var/lib/eth/nimbus/db ]; then
   sudo -u eth nimbus_beacon_node trustedNodeSync --network=mainnet --data-dir=/var/lib/eth/nimbus --trusted-node-url=https://mainnet.checkpoint.sigp.io --backfill=false
