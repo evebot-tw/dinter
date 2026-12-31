@@ -18,7 +18,7 @@ After=network-online.target
 
 [Service]
 User=eth
-ExecStart=/usr/bin/nethermind --config mainnet --data-dir /var/lib/eth/nethermind --log-dir /var/lib/eth/nethermind/logs --JsonRpc.JwtSecretFile /var/lib/eth/jwt.hex
+ExecStart=/usr/bin/nethermind --config mainnet --data-dir /var/lib/eth/nethermind --JsonRpc.JwtSecretFile /var/lib/eth/jwt.hex
 Restart=always
 RestartSec=10
 
