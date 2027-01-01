@@ -21,18 +21,62 @@ def hwmon(name):
         if rd(d + "/name") == name: return d
     return None
 
-def cpu_usage():
+def cpu_energy_sources():
+    for h in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        if rd(h + "/name") == "amd_energy":
+            sockets = [p for p in sorted(glob.glob(h + "/energy*_input")) if rd(p.replace("_input", "_label"), "").startswith("Esocket")]
+            if sockets and all(rd(p) is not None for p in sockets):
+                return [(p, None) for p in sockets]
+    sources = []
+    for p in sorted(glob.glob("/sys/class/powercap/intel-rapl:*")):
+        if rd(p + "/name", "").startswith("package-"):
+            sources.append((p + "/energy_uj", p + "/max_energy_range_uj"))
+    return sources
+
+def cpu_usage_and_power():
+    sources = cpu_energy_sources()
     def snap():
         v = list(map(int, rd("/proc/stat").splitlines()[0].split()[1:]))
-        return sum(v), v[3] + v[4]
-    t1, i1 = snap(); time.sleep(1); t2, i2 = snap()
-    return round(100.0 * (1 - (i2 - i1) / max(t2 - t1, 1)), 1)
+        energy = [rd(p) for p, _ in sources]
+        return sum(v), v[3] + v[4], energy, time.monotonic()
+    t1, i1, e1, s1 = snap(); time.sleep(1); t2, i2, e2, s2 = snap()
+    usage = round(100.0 * (1 - (i2 - i1) / max(t2 - t1, 1)), 1)
+    power = None
+    try:
+        if sources and s2 > s1:
+            total = 0
+            for (_, maximum), a, b in zip(sources, e1, e2):
+                delta = int(b) - int(a)
+                if delta < 0:
+                    limit = int(rd(maximum))
+                    if limit <= 0: raise ValueError("invalid energy range")
+                    delta += limit
+                total += delta
+            power = round(total / 1e6 / (s2 - s1), 1)
+            if power < 0: power = None
+    except (TypeError, ValueError):
+        power = None
+    if power is None:
+        for name in ("zenpower", "k10temp"):
+            h = hwmon(name)
+            if h:
+                for p in sorted(glob.glob(h + "/power*_input")):
+                    label = rd(p.replace("_input", "_label"), "")
+                    if label in ("SVI2_P_Core", "SVI3_P_Core", "package", "Package"):
+                        v = num(p, 1e6)
+                        if v is not None and v > 0:
+                            power = (power or 0) + v
+                if power is not None:
+                    power = round(power, 1)
+                    break
+    return usage, power
 
 def collect():
     unavailable = []
     model = next((l.split(":", 1)[1].strip() for l in rd("/proc/cpuinfo", "").splitlines() if l.startswith("model name")), None)
-    k10 = hwmon("k10temp")
-    cpu = {"model": model, "usagePct": cpu_usage(), "tempC": num(k10 + "/temp1_input", 1000) if k10 else None, "powerW": None}
+    k10 = hwmon("k10temp") or hwmon("zenpower")
+    usage, power = cpu_usage_and_power()
+    cpu = {"model": model, "usagePct": usage, "tempC": num(k10 + "/temp1_input", 1000) if k10 else None, "powerW": power}
     amd = hwmon("amdgpu")
     dev = next((d for d in glob.glob("/sys/class/drm/card*/device") if os.path.exists(d + "/gpu_busy_percent")), None)
     gpu = {"model": "AMD Radeon(TM) Graphics",

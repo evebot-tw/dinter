@@ -9,6 +9,8 @@ Description=dinter status report to Command Ring
 [Service]
 Type=oneshot
 User=dtel
+ExecStartPre=-+/usr/bin/chgrp dtel /sys/class/powercap/intel-rapl:0/energy_uj
+ExecStartPre=-+/usr/bin/chmod g+r /sys/class/powercap/intel-rapl:0/energy_uj
 ExecStart=/usr/bin/python3 /usr/local/bin/dtel.py
 UNIT
 sudo tee /etc/systemd/system/dtel.timer > /dev/null <<'UNIT'
